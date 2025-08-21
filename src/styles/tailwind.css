@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Base theme colors: dark by default */
+html {
+  color-scheme: dark light;
+}
+
+/* Light mode (default) */
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+/* Dark mode */
+.dark body {
+  background-color: #1F2121;
+  @apply text-slate-100;
+}
+
+/* Smooth theme transition */
+.theme-anim, .theme-anim * {
+  transition-property: background-color, color, border-color, box-shadow, fill, stroke;
+  transition-duration: 240ms;
+  transition-timing-function: ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .theme-anim, .theme-anim * { transition: none; }
+}
+
+/* Cards */
+.card { @apply rounded-3xl bg-white border border-slate-200; }
+.dark .card { background-color: #232525; border: 1px solid #2B2D2D; }
+
+/* Chips */
+.chip { @apply inline-flex items-center gap-1 rounded-2xl px-2 py-0.5 text-xs font-medium bg-slate-100 text-slate-700; }
+.dark .chip { background-color: #2A2C2C; color: #E5E7EB; }
+
+/* Badges */
+.badge { @apply inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] uppercase tracking-wide; }
+.dark .badge { @apply border-slate-700 text-slate-300; }
+
+/* Buttons */
+.btn { @apply inline-flex items-center gap-2 rounded-2xl px-3 py-2 bg-slate-100 text-slate-900 hover:bg-slate-200 active:bg-slate-300 border border-slate-300 transition-colors focus:outline-none focus:ring-2 focus:ring-gray-400/30; }
+.dark .btn { color: #E5E7EB; border: 0; background-color: #2A2C2C; }
+.dark .btn:hover { background-color: #343737; }
+.dark .btn:active { background-color: #3A3E3E; }
+
+/* Inputs */
+.input { @apply rounded-2xl bg-white border border-slate-300 px-3 py-2 text-sm placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-gray-400/30; }
+.dark .input { background-color: #1F2121; border-color: #2B2D2D; color: #E5E7EB; }
+.dark .input::placeholder { color: #9CA3AF; }
+
+/* Header toolbar */
+.toolbar { @apply sticky top-0 z-30 backdrop-blur supports-[backdrop-filter]:bg-white/70 border-b border-slate-200; }
+.dark .toolbar { border-color: #2B2D2D; }
+.dark .toolbar { background-color: rgba(31,33,33,0.75); }
+
+/* Theming helpers */
+.text-muted { @apply text-slate-600; }
+.dark .text-muted { @apply text-slate-400; }
+.text-subtle { @apply text-slate-500; }
+.dark .text-subtle { @apply text-slate-500; }

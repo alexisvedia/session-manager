@@ -1,0 +1,32 @@
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.alarms.create("daily-link-check", { periodInMinutes: 60 * 24 })
+  chrome.contextMenus.create({
+    id: "markgrid-save",
+    title: "Guardar en Session Manager",
+    contexts: ["page", "link", "selection"]
+  })
+})
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "daily-link-check") {
+    // Placeholder: future link hygiene check
+  }
+})
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  if (info.menuItemId === "markgrid-save") {
+    const url = info.linkUrl || info.pageUrl || tab?.url || ""
+    const title = tab?.title || url
+    chrome.runtime.sendMessage({ type: "quick-add", payload: { url, title } })
+  }
+})
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg.type === "ping") sendResponse({ ok: true })
+})
+
+// Open Start Page when clicking the toolbar icon
+chrome.action.onClicked.addListener(() => {
+  const url = chrome.runtime.getURL("newtab.html")
+  chrome.tabs.create({ url })
+})
