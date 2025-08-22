@@ -1,0 +1,193 @@
+﻿Resumen de entorno Bash actual
+- Shell: Git Bash (C:\Program Files\Git\usr\bin\bash.exe)
+- Framework prompt: bash-it (~/.bash_it)
+- Tema bash-it: minimal (reloj: THEME_SHOW_CLOCK=true, formato %H:%M)
+- Variables de prompt: PROMPT_DIRTRIM=2
+- Plugins habilitados (bash-it): git, fzf
+- Completions habilitados (bash-it): system, bash-it, git, aliases
+- Extras: ble.sh presente (~/.local/share/blesh/ble.sh) — carga manual con alias load-ble
+- Autocompletados extra: git-completion, npm completion cache (~/.npm-completion.bash)
+- Input: ~/.inputrc con menu-complete y case-insensitive
+- Oh My Posh instalado pero no activado en Bash
+
+Archivos clave
+- ~/.bashrc (carga bash-it, tema minimal, reloj, completions, npm cache, git completion)
+- ~/.bash_aliases (alias de git, docker, kubectl, etc.)
+- ~/.inputrc (ajustes de completado)
+- ~/.bash_it/enabled (features activadas: git.plugin, fzf.plugin, *completion*)
+
+Prompt para Codex CLI (replicar en otra PC - Windows + Git Bash)
+Quiero que dejes Git Bash igual a mi otra PC con bash-it y el tema 'minimal'. Haz lo siguiente paso a paso, ejecutando comandos y verificando errores:
+
+1) Requisitos (usa winget si está disponible, si no, sáltalo y sigue):
+- winget install --silent Git.Git
+- winget install --silent fzf
+- winget install --silent OpenJS.NodeJS.LTS  # opcional, para completion de npm
+- winget install --silent JanDeDobbeleer.OhMyPosh  # opcional, no se activará
+
+2) Instala bash-it y no toques mi .bashrc por defecto:
+- git clone --depth=1 https://github.com/Bash-it/bash-it.git ~/.bash_it || echo 'ya existe'
+
+3) Escribe estos archivos exactamente (crea copia de seguridad si existen). Usa heredoc y termina correctamente.
+
+Archivo: ~/.bashrc
+-------------------
+cat > ~/.bashrc <<'BASHRC'
+#!/usr/bin/env bash
+
+# ---------- ajustes personales ----------
+export USER="$(id -un 2>/dev/null || whoami)"
+export INPUTRC="$HOME/.inputrc"
+export BASH_IT_THEME="minimal"      # prompt simple
+export PROMPT_DIRTRIM=2             # últimos 2 directorios
+export THEME_SHOW_CLOCK=true
+export THEME_CLOCK_FORMAT="%H:%M"
+# ---------------------------------------
+
+case $- in
+  *i*) ;;
+  *) return ;;
+esac
+
+# Fallback para `rev` (Git Bash no lo trae por defecto)
+if ! command -v rev >/dev/null 2>&1; then
+  rev() { awk '{s=""; for(i=length($0); i>0; i--) s=s substr($0,i,1); print s}'; }
+fi
+
+# Cargar Bash-it
+export BASH_IT="$HOME/.bash_it"
+if [ -f "$BASH_IT/bash_it.sh" ]; then
+  source "$BASH_IT/bash_it.sh"
+fi
+
+# Cargar ble.sh bajo demanda
+if [ -f "$HOME/.local/share/blesh/ble.sh" ]; then
+  alias load-ble='source "$HOME/.local/share/blesh/ble.sh"'
+fi
+
+# Aliases Codex (si existe)
+if command -v codex >/dev/null 2>&1; then
+  alias g5m='codex --profile g5m'
+  alias g5h='codex --profile g5h'
+fi
+
+# Deduplicar PATH
+if [ -n "$PATH" ]; then
+  old_PATH=$PATH:; PATH=
+  while [ -n "$old_PATH" ]; do
+    x=${old_PATH%%:*}
+    case $PATH: in
+      *:"$x":*) ;;
+      *) PATH=$PATH:$x;;
+    esac
+    old_PATH=${old_PATH#*:}
+  done
+  PATH=${PATH#:}
+  unset old_PATH x
+fi
+
+# Git completion
+[ -f ~/.git-completion.bash ] && source ~/.git-completion.bash
+
+# Completion de aliases de bash-it
+[ -f "$BASH_IT/completion/available/aliases.completion.bash" ] && source "$BASH_IT/completion/available/aliases.completion.bash"
+
+# Alias propios
+[ -f "$HOME/.bash_aliases" ] && source "$HOME/.bash_aliases"
+
+# Completions extra: git del sistema y npm cache
+if ! type __git_complete >/dev/null 2>&1; then
+  [ -f /usr/share/git/completion/git-completion.bash ] && . /usr/share/git/completion/git-completion.bash
+  [ -f /mingw64/share/git/completion/git-completion.bash ] && . /mingw64/share/git/completion/git-completion.bash
+fi
+
+if command -v npm >/dev/null 2>&1; then
+  NPM_COMPLETION_FILE="$HOME/.npm-completion.bash"
+  if [ ! -s "$NPM_COMPLETION_FILE" ]; then
+    npm completion > "$NPM_COMPLETION_FILE" 2>/dev/null || true
+  fi
+  [ -r "$NPM_COMPLETION_FILE" ] && . "$NPM_COMPLETION_FILE"
+fi
+
+# Aplicar completion de git a tus aliases que llaman a git
+if type __git_complete >/dev/null 2>&1; then
+  if alias g >/dev/null 2>&1; then
+    __git_complete g __git_main 2>/dev/null || true
+  fi
+  alias -p | sed -n "s/^alias \([^=]*\)='git \([^ ']*\).*'/\1 \2/p" \
+  | while read -r name subcmd; do
+      func="_git_${subcmd//-/_}"
+      __git_complete "$name" "$func" 2>/dev/null || true
+    done
+fi
+BASHRC
+
+Archivo: ~/.bash_aliases
+------------------------
+cat > ~/.bash_aliases <<'ALIAS'
+# Git
+alias gc='git checkout'
+alias gac='git commit -a -m'
+alias gs='git status'
+alias gb='git branch'
+alias gpl='git pull'
+alias gps='git push'
+alias gpso='git push -u origin'
+alias gd='git diff'
+alias gm='git merge'
+alias gcp='git cherry-pick'
+alias grh='git reset --hard'
+alias ga='git add .'
+alias glb='git log --graph --full-history --all --color --pretty=format:"%x1b[31m%h%x09%x1b[32m%d%x1b[0m%x20%s"'
+alias gcb='git branch | fzf | xargs git switch'
+
+# Docker
+alias dockerprune='docker system prune -a'
+alias dockerbuild='docker build --no-cache -t $1'
+alias dockerrun='docker run -p 3000:3000 -t $1'
+alias dockercmd='docker run -p 3000:3000 -it --entrypoint /bin/bash $1'
+
+# GCloud
+alias gclogs='gcloud app logs tail -s $1'
+
+# Python
+alias pyir='pip install -r requirements.txt'
+
+# Clipboard / JSON
+alias run-clipboard-in-browser='pbpaste > /tmp/trash.html;open /tmp/trash.html'
+alias pretty-json='pbpaste | jq .'
+
+# Limpieza / Utilidades
+alias cl='clear && printf "\e[3J";'
+
+# Kubernetes
+function get_pods { for ns in dev prod; do echo "Namespace: $ns"; kubectl get pods -n $ns; echo; done; }
+function kubelogs() { if [ -z "$1" ]; then echo "Error: Debes proporcionar el nombre del pod."; return 1; fi; kubectl logs "$1" -n prod | grep -v HTTP; }
+ALIAS
+
+Archivo: ~/.inputrc
+--------------------
+cat > ~/.inputrc <<'INPUTRC'
+set editing-mode emacs
+set completion-ignore-case on
+set show-all-if-ambiguous on
+set show-all-if-unmodified on
+set page-completions off
+TAB: menu-complete
+"\e[Z": menu-complete-backward
+INPUTRC
+
+4) Habilita las features de bash-it (requiere tener bash-it cargado en esta sesión):
+source ~/.bash_it/bash_it.sh || true
+bash-it enable plugin git
+bash-it enable plugin fzf || echo "(opcional) instala fzf si falta: winget install fzf"
+bash-it enable completion system
+bash-it enable completion bash-it
+bash-it enable completion git
+bash-it enable completion aliases
+
+5) (Opcional) Instala ble.sh para sugerencias:
+curl -fsSL https://git.io/ble.sh | bash -s -- --no-bleshrc || true
+# Luego carga con: load-ble
+
+6) Abre una nueva ventana de Git Bash y verifica que el prompt muestre el tema 'minimal' con hora, y que el completado funcione.
