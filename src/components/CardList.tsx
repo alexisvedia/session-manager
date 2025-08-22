@@ -27,7 +27,15 @@ export const CardList: React.FC = () => {
         return 0
       })
     } else {
-      filtered = [...filtered].sort((a, b) => b.updatedAt - a.updatedAt)
+      // Within a specific session: prefer stable `order` if present
+      filtered = [...filtered].sort((a, b) => {
+        const ao = typeof a.order === 'number'
+        const bo = typeof b.order === 'number'
+        if (ao && bo) return (a.order! - b.order!)
+        if (ao && !bo) return -1
+        if (!ao && bo) return 1
+        return b.updatedAt - a.updatedAt
+      })
     }
   }
 

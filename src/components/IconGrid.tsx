@@ -5,8 +5,9 @@ import { DndContext, DragOverlay, useDndSensors, SortableContext, rectSortingStr
 import { useDroppable } from "@dnd-kit/core"
 import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { GripVertical } from "lucide-react"
+// import { GripVertical } from "lucide-react"
 import { getFavicon, Favicon } from "~\/lib/favicon"
+import CreateGroupModal from "~\/components/CreateGroupModal"
 
 export const IconGrid: React.FC = () => {
   const sessions = useStore((s) => s.sessions)
@@ -21,6 +22,7 @@ export const IconGrid: React.FC = () => {
   const renameGroup = useStore((s) => s.renameGroup)
   const sensors = useDndSensors()
   const [activeId, setActiveId] = React.useState<string | null>(null)
+  const [createForSession, setCreateForSession] = React.useState<string | null>(null)
 
   const grouped = React.useMemo(() => {
     const map = new Map<string, typeof bookmarks>()
@@ -43,6 +45,7 @@ export const IconGrid: React.FC = () => {
   const allMode = !activeSession
 
   return (
+    <>
     <DndContext
       sensors={sensors}
       onDragStart={(e) => setActiveId(String(e.active.id))}
@@ -99,27 +102,23 @@ export const IconGrid: React.FC = () => {
             return (
               <section key={s.id} className="space-y-4">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-baseline gap-2">
-                    <h2 className="text-lg font-semibold">{s.name}</h2>
-                    <span className="text-xs text-muted">{(grouped.get(s.id) || []).length}</span>
-                  </div>
-                  <button className="btn" onClick={() => addGroup(s.id, "Nuevo grupo")}>Nuevo grupo</button>
+                  <h2 className="text-lg font-semibold">{s.name}</h2>
+                  <button className="btn" onClick={() => setCreateForSession(s.id)}>Nuevo grupo</button>
                 </div>
-                {/* Ungrouped */}
+                {/* Ungrouped (no title, no count) */}
                 <GroupDrop sessionId={s.id} groupId={undefined}>
-                  <div className="space-y-2">
-                    <div className="flex items-baseline gap-2">
-                      <h3 className="text-base font-semibold">Sin grupo</h3>
-                      <span className="text-xs text-muted">{ungrouped.length}</span>
-                    </div>
-                    <SortableContext items={ungrouped.map((b) => b.id)} strategy={rectSortingStrategy}>
-                      <div className="grid gap-4 justify-start" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${preferences.iconSize}px, max-content))` }}>
-                        {ungrouped.sort((a, b) => b.updatedAt - a.updatedAt).map((b) => (
-                          <SortableTile key={b.id} item={b} size={preferences.iconSize} />
-                        ))}
-                      </div>
-                    </SortableContext>
-                  </div>
+                  {(() => {
+                    const ordered = [...ungrouped].sort((a, b) => b.updatedAt - a.updatedAt)
+                    return (
+                      <SortableContext items={ordered.map((b) => b.id)} strategy={rectSortingStrategy}>
+                        <div className="grid gap-4 justify-start" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${preferences.iconSize}px, max-content))` }}>
+                          {ordered.map((b) => (
+                            <SortableTile key={b.id} item={b} size={preferences.iconSize} />
+                          ))}
+                        </div>
+                      </SortableContext>
+                    )
+                  })()}
                 </GroupDrop>
                 {/* Groups */}
                 {sessionGroups.map((g) => (
@@ -146,10 +145,7 @@ export const IconGrid: React.FC = () => {
               return b ? (
                 <div className="card p-4 flex flex-col items-center justify-center gap-3" style={{ width: preferences.iconSize, minWidth: preferences.iconSize }}>
                   <Favicon srcs={[getFavicon(b.url).primary, getFavicon(b.url).fallback]} size={64} alt={b.title} />
-                  <div className="text-center">
-                    <div className="text-sm font-medium line-clamp-2">{b.title}</div>
-                    <div className="text-[11px] text-subtle line-clamp-1">{new URL(b.url).hostname.replace(/^www\./, "")}</div>
-                  </div>
+                  <div className="text-center text-sm font-medium line-clamp-2">{b.title}</div>
                 </div>
               ) : null
             })()}
@@ -157,6 +153,11 @@ export const IconGrid: React.FC = () => {
         ) : null}
       </DragOverlay>
     </DndContext>
+    {/* Modal crear grupo */}
+    {createForSession && (
+      <CreateGroupModal open={!!createForSession} onClose={() => setCreateForSession(null)} sessionId={createForSession} />
+    )}
+    </>
   )
 }
 
@@ -172,31 +173,55 @@ const SessionDrop: React.FC<{ id: string; children: React.ReactNode }> = ({ id, 
 type BookmarkT = import("~\/lib/schema").Bookmark
 
 const SortableTile: React.FC<{ item: BookmarkT; size: number }> = ({ item, size }) => {
-  const { attributes, listeners, setNodeRef, transform, transition, setActivatorNodeRef, isDragging } = useSortable({ id: item.id, data: { type: "bookmark", item } })
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: item.id, data: { type: "bookmark", item } })
   const style: React.CSSProperties = { transform: CSS.Transform.toString(transform), transition, width: size, minWidth: size }
   const { primary, fallback } = getFavicon(item.url)
-  const urlObj = new URL(item.url)
   const openViewer = useStore((s) => s.setViewerUrl)
+  const updateBookmark = useStore((s) => s.updateBookmark)
+  const [editing, setEditing] = React.useState(false)
+  const [name, setName] = React.useState(item.title)
+  React.useEffect(() => setName(item.title), [item.title])
   const onOpenClick = (e: React.MouseEvent) => {
-    if (isDragging) return
+    if (isDragging || editing) return
     e.preventDefault()
     e.stopPropagation()
     setTimeout(() => openViewer(item.url), 0)
   }
+  const commit = async () => {
+    const n = name.trim()
+    setEditing(false)
+    if (!n || n === item.title) return
+    await updateBookmark(item.id, { title: n })
+  }
   return (
-    <div ref={setNodeRef} style={style}
-      className={`card p-4 flex flex-col items-center justify-center gap-3 transition-transform cursor-pointer relative group ${isDragging ? "opacity-75 scale-95" : "hover:-translate-y-0.5"}`}
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`card p-4 flex flex-col items-center justify-center gap-3 transition-transform cursor-grab relative ${isDragging ? "opacity-75 scale-95" : "hover:-translate-y-0.5"}`}
       title={item.title}
       onClick={onOpenClick}
       {...attributes}
+      {...listeners}
     >
-      <button ref={setActivatorNodeRef} {...listeners} className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 text-subtle cursor-grab">
-        <GripVertical className="w-4 h-4" />
-      </button>
       <Favicon srcs={[primary, fallback]} size={64} alt={item.title} />
-      <div className="text-center">
-        <div className="text-sm font-medium line-clamp-2">{item.title}</div>
-        <div className="text-[11px] text-subtle line-clamp-1">{urlObj.hostname.replace(/^www\./, "")}</div>
+      <div className="text-center w-full">
+        {editing ? (
+          <input
+            className="input w-full text-center"
+            value={name}
+            autoFocus
+            onChange={(e) => setName(e.currentTarget.value)}
+            onBlur={commit}
+            onKeyDown={(e) => { if (e.key === 'Enter') commit(); else if (e.key === 'Escape') { setEditing(false); setName(item.title) } }}
+          />
+        ) : (
+          <div
+            className="text-sm font-medium line-clamp-2 cursor-text"
+            onDoubleClick={(e) => { e.stopPropagation(); setEditing(true) }}
+          >
+            {item.title}
+          </div>
+        )}
       </div>
     </div>
   )
@@ -221,6 +246,26 @@ const GroupSection: React.FC<{
   const [editing, setEditing] = React.useState(false)
   const [name, setName] = React.useState(title)
   React.useEffect(() => setName(title), [title])
+  const [bodyVisible, setBodyVisible] = React.useState(open)
+  const [bodyState, setBodyState] = React.useState<"open" | "closed">(open ? "open" : "closed")
+  React.useEffect(() => {
+    if (open) {
+      setBodyVisible(true)
+      requestAnimationFrame(() => setBodyState("open"))
+    } else if (bodyVisible) {
+      setBodyState("closed")
+      const t = window.setTimeout(() => setBodyVisible(false), 200)
+      return () => window.clearTimeout(t)
+    }
+  }, [open])
+  const ordered = React.useMemo(() => [...items].sort((a, b) => {
+    const ao = typeof a.order === 'number'
+    const bo = typeof b.order === 'number'
+    if (ao && bo) return (a.order! - b.order!)
+    if (ao && !bo) return -1
+    if (!ao && bo) return 1
+    return b.updatedAt - a.updatedAt
+  }), [items])
   return (
     <section className="space-y-2">
       <div className="flex items-center gap-2">
@@ -230,18 +275,19 @@ const GroupSection: React.FC<{
         ) : (
           <h3 className="text-base font-semibold cursor-text" onDoubleClick={() => setEditing(true)}>{title}</h3>
         )}
-        <span className="text-xs text-muted">{items.length}</span>
       </div>
-      {open && (
-        <GroupDrop sessionId={sessionId} groupId={groupId}>
-          <SortableContext items={items.map((b) => b.id)} strategy={rectSortingStrategy}>
-            <div className="grid gap-4 justify-start" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${tileSize}px, max-content))` }}>
-              {items.sort((a, b) => b.updatedAt - a.updatedAt).map((b) => (
-                <SortableTile key={b.id} item={b} size={tileSize} />
-              ))}
-            </div>
-          </SortableContext>
-        </GroupDrop>
+      {bodyVisible && (
+        <div className="group-body" data-state={bodyState}>
+          <GroupDrop sessionId={sessionId} groupId={groupId}>
+            <SortableContext items={ordered.map((b) => b.id)} strategy={rectSortingStrategy}>
+              <div className="grid gap-4 justify-start" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${tileSize}px, max-content))` }}>
+                {ordered.map((b) => (
+                  <SortableTile key={b.id} item={b} size={tileSize} />
+                ))}
+              </div>
+            </SortableContext>
+          </GroupDrop>
+        </div>
       )}
     </section>
   )

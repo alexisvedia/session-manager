@@ -10,6 +10,8 @@ export type Bookmark = {
   type: BookmarkType
   sessionId: string
   groupId?: string
+  // Visual ordering within a session/group
+  order?: number
   createdAt: number
   updatedAt: number
   status: LinkStatus

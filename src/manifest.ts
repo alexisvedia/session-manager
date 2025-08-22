@@ -6,7 +6,8 @@ export default {
     "activeTab",
     "scripting",
     "alarms",
-    "notifications"
+    "notifications",
+    "contextMenus"
   ],
   host_permissions: ["<all_urls>"]
 }

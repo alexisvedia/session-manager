@@ -4,10 +4,9 @@ const config = {
   description: "Session manager for saving and reopening sets of tabs",
   version: "0.1.0",
 
+  // Do not set a popup so the icon click triggers onClicked
   action: {
-    default_title: "Session Manager",
-    // Ensure the toolbar icon opens the popup
-    default_popup: "popup.html"
+    default_title: "Session Manager"
   },
   permissions: [
     "storage",

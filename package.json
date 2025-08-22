@@ -20,14 +20,14 @@
   "license": "ISC",
   "type": "module",
   "manifest": {
-    
     "permissions": [
       "tabs",
       "storage",
       "activeTab",
       "scripting",
       "alarms",
-      "notifications"
+      "notifications",
+      "contextMenus"
     ],
     "host_permissions": ["<all_urls>"]
   },

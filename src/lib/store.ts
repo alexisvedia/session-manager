@@ -137,8 +137,11 @@ export const useStore = create<State & Actions>()(
       if (from === -1) return
       const [item] = list.splice(from, 1)
       list.splice(toIndex, 0, item)
-      await Promise.all(list.map((s, i) => Sessions.update(s.id, { order: i })))
-      set({ sessions: list.map((s, i) => ({ ...s, order: i })) })
+      const uiList = list.map((s, i) => ({ ...s, order: i }))
+      // Optimistic update to avoid visual flicker on drop
+      set({ sessions: uiList })
+      // Persist in background
+      await Promise.all(uiList.map((s, i) => Sessions.update(s.id, { order: i })))
     },
 
     addGroup: async (sessionId, name) => {
@@ -165,7 +168,10 @@ export const useStore = create<State & Actions>()(
 
     addBookmark: async (b) => {
       const now = Date.now()
-      const full: Bookmark = { id: newId(), createdAt: now, updatedAt: now, ...b }
+      // Compute next order within the scope (sessionId + groupId)
+      const scope = get().bookmarks.filter((x) => x.sessionId === b.sessionId && x.groupId === b.groupId)
+      const maxOrder = scope.reduce((m, x) => (typeof x.order === 'number' ? Math.max(m, x.order) : m), -1)
+      const full: Bookmark = { id: newId(), createdAt: now, updatedAt: now, order: maxOrder + 1, ...b }
       await Bookmarks.add(full)
       set({ bookmarks: [full, ...get().bookmarks] })
       return full
@@ -183,41 +189,60 @@ export const useStore = create<State & Actions>()(
       set({ bookmarks: get().bookmarks.filter((b) => b.id !== id) })
     },
     moveBookmarkToSession: async (id, sessionId) => {
-      await Bookmarks.update(id, { sessionId, updatedAt: Date.now() })
+      const state = get()
+      const scope = state.bookmarks.filter((x) => x.sessionId === sessionId && x.groupId === undefined)
+      const maxOrder = scope.reduce((m, x) => (typeof x.order === 'number' ? Math.max(m, x.order) : m), -1)
+      const patch = { sessionId, groupId: undefined as string | undefined, order: maxOrder + 1, updatedAt: Date.now() }
+      await Bookmarks.update(id, patch)
       set({
-        bookmarks: get().bookmarks.map((b) =>
-          b.id === id ? { ...b, sessionId, updatedAt: Date.now() } : b
-        )
+        bookmarks: state.bookmarks.map((b) => (b.id === id ? { ...b, ...patch } : b))
       })
     },
     moveBookmarkToGroup: async (id, groupId) => {
-      await Bookmarks.update(id, { groupId, updatedAt: Date.now() })
+      const state = get()
+      const bid = state.bookmarks.find((b) => b.id === id)
+      const sessionId = bid?.sessionId || state.filters.session || state.sessions[0]?.id || ""
+      const scope = state.bookmarks.filter((x) => x.sessionId === sessionId && x.groupId === groupId)
+      const maxOrder = scope.reduce((m, x) => (typeof x.order === 'number' ? Math.max(m, x.order) : m), -1)
+      const patch = { groupId, order: maxOrder + 1, updatedAt: Date.now() }
+      await Bookmarks.update(id, patch)
       set({
-        bookmarks: get().bookmarks.map((b) => (b.id === id ? { ...b, groupId, updatedAt: Date.now() } : b))
+        bookmarks: state.bookmarks.map((b) => (b.id === id ? { ...b, ...patch } : b))
       })
     },
     reorderInSession: async (sessionId, activeId, overId) => {
-      // reorder by visual order (updatedAt desc) to match UI
-      const items = get()
-        .bookmarks
-        .filter((b) => b.sessionId === sessionId)
-        .sort((a, b) => b.updatedAt - a.updatedAt)
-        .map((b) => b.id)
-      const from = items.indexOf(activeId)
-      const to = items.indexOf(overId)
+      // Reorder only within the same group (including ungrouped) using `order`
+      const state = get()
+      const active = state.bookmarks.find((b) => b.id === activeId)
+      const over = state.bookmarks.find((b) => b.id === overId)
+      if (!active || !over) return
+      const groupId = active.groupId
+      if (over.groupId !== groupId) return
+      const scoped = state.bookmarks
+        .filter((b) => b.sessionId === sessionId && b.groupId === groupId)
+        .sort((a, b) => {
+          const ao = typeof a.order === 'number'
+          const bo = typeof b.order === 'number'
+          if (ao && bo) return (a.order! - b.order!)
+          if (ao && !bo) return -1
+          if (!ao && bo) return 1
+          return b.updatedAt - a.updatedAt
+        })
+      const ids = scoped.map((b) => b.id)
+      const from = ids.indexOf(activeId)
+      const to = ids.indexOf(overId)
       if (from === -1 || to === -1) return
-      const reordered = [...items]
+      const reordered = [...ids]
       reordered.splice(to, 0, reordered.splice(from, 1)[0])
-      const now = Date.now()
-      // stagger updatedAt so sorting by desc preserves order
+      // Persist contiguous order values within scope
       for (let i = 0; i < reordered.length; i++) {
         const id = reordered[i]
-        await Bookmarks.update(id, { updatedAt: now - i })
+        await Bookmarks.update(id, { order: i })
       }
       set({
-        bookmarks: get().bookmarks.map((b) => {
+        bookmarks: state.bookmarks.map((b) => {
           const idx = reordered.indexOf(b.id)
-          return idx >= 0 ? { ...b, updatedAt: now - idx } : b
+          return idx >= 0 ? { ...b, order: idx } : b
         })
       })
     },

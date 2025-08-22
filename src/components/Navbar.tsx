@@ -1,5 +1,5 @@
 import React from "react"
-import sessionsIcon from "~/../assets/Sessions.svg"
+import appIcon from "../../Sessions.png"
 import ViewToggle from "~\/components/ViewToggle"
 import { Moon, Sun, Settings2 } from "lucide-react"
 import { useStore, applyTheme } from "~\/lib/store"
@@ -18,7 +18,7 @@ export const Navbar: React.FC<{ onOpenSettings?: () => void }> = ({ onOpenSettin
       <div className="flex items-center justify-between py-3">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
-            <img src={sessionsIcon} alt="Session Manager" className="w-6 h-6 rounded-xl" />
+            <img src={appIcon} alt="Session Manager" className="w-6 h-6 rounded-xl" />
             <div className="font-extrabold text-xl tracking-tight">Session Manager</div>
           </div>
         </div>

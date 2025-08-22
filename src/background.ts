@@ -1,10 +1,17 @@
+console.log("[SM] background loaded")
+
 chrome.runtime.onInstalled.addListener(() => {
+  console.log("[SM] onInstalled")
   chrome.alarms.create("daily-link-check", { periodInMinutes: 60 * 24 })
   chrome.contextMenus.create({
     id: "markgrid-save",
     title: "Guardar en Session Manager",
     contexts: ["page", "link", "selection"]
   })
+})
+
+chrome.runtime.onStartup?.addListener(() => {
+  console.log("[SM] onStartup")
 })
 
 chrome.alarms.onAlarm.addListener((alarm) => {
@@ -27,6 +34,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 // Open Start Page when clicking the toolbar icon
 chrome.action.onClicked.addListener(() => {
+  console.log("[SM] action clicked -> opening newtab.html")
   const url = chrome.runtime.getURL("newtab.html")
   chrome.tabs.create({ url })
 })
